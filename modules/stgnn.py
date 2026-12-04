@@ -14,9 +14,10 @@ from torch import nn
 class MotionAnomalyCalibrator:
     """Maps forecast RMSE values to empirical percentiles [0, 1] from normal footage."""
 
-    def __init__(self):
+    def __init__(self, ema_active=False):
         self.normal_errors = None
         self.p0 = 0.95
+        self.ema_active=ema_active
         self.pd = 0.0
 
     def fit(self, normal_errors):
@@ -42,8 +43,10 @@ class MotionAnomalyCalibrator:
         ranks = np.searchsorted(self.normal_errors, forecast_errors, side="right")
         p = ranks / self.normal_errors.size
         p = float(np.clip((p - self.p0) / (1 - self.p0), 0, 1).max())
-        self.pd = np.clip(0.95 * self.pd + 0.05 * p, 0, 1)
-        return self.pd
+        if self.ema_active:
+            self.pd = np.clip(0.95 * self.pd + 0.05 * p, 0, 1)
+            return self.pd
+        return p
 
     def load(self, calib_file_load):
         if calib_file_load is None:
