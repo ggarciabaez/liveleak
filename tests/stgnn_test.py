@@ -79,14 +79,14 @@ def test_calibrator_rejects_bad_scoring_input(bad):
 
 
 def test_calibrator_scores_percentile_of_a_single_error():
-    cal = MotionAnomalyCalibrator().fit([1.0, 2.0, 3.0, 4.0])
+    cal = MotionAnomalyCalibrator(False).fit([1.0, 2.0, 3.0, 4.0])
     assert cal.score(0.0) == 0.0
     assert cal.score(2.0) == 0.0
     assert cal.score(10.0) == 1.0
 
 
 def test_calibrator_score_of_many_errors_is_the_max():
-    cal = MotionAnomalyCalibrator().fit([1.0, 2.0, 3.0, 4.0])
+    cal = MotionAnomalyCalibrator(False).fit([1.0, 2.0, 3.0, 4.0])
     assert cal.score([0.0, 2.0, 10.0]) == 1.0
     assert cal.score([0.0, 2.0]) == 0.0
     assert isinstance(cal.score([0.0, 2.0]), float)
