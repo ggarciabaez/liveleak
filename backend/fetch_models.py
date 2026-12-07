@@ -51,7 +51,7 @@ def load_checksums(base_url: str) -> dict[str, str]:
 
 def main() -> int:
     repo = os.environ.get("MODEL_REPO", "ggarciabaez/liveleak")
-    tag = os.environ.get("MODEL_RELEASE_TAG", "models-v1")
+    tag = os.environ.get("MODEL_RELEASE_TAG", "models-v2")
     models_dir = Path(os.environ.get("MODELS_DIR", "/models"))
     names = [n.strip() for n in os.environ.get("MODEL_FILES", DEFAULT_FILES).split(",") if n.strip()]
     base_url = os.environ.get("MODEL_BASE_URL") or f"https://github.com/{repo}/releases/download/{tag}"

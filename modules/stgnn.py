@@ -299,7 +299,7 @@ class STGNN(nn.Module):
     def load_weights(self, path):
         if path is None:
             return
-        self.load_state_dict(torch.load(path, weights_only=True))
+        self.load_state_dict(torch.load(path, weights_only=True, map_location=next(self.parameters()).device))
 
 
 def collate(batch):

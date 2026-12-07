@@ -18,22 +18,8 @@ WORKDIR /backend
 COPY pyproject.toml uv.lock ./
 ARG DEVICE=cpu
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv export --no-dev --no-emit-project --no-hashes --output-file /tmp/locked.txt \
-    && sed '/^tensorrt[=-]/d' /tmp/locked.txt > /tmp/backend.txt \
-    && uv venv \
-    && case "$DEVICE" in \
-        cpu) \
-            sed -i '/^nvidia-ml-py==/! { /^\(nvidia-\|cuda-\|triton==\)/d; }' /tmp/backend.txt; \
-            sed -n '/^\(torch\|torchvision\)==/s/\(==[^ ;]*\)/\1+cpu/p' /tmp/backend.txt > /tmp/torch.txt; \
-            sed -i '/^\(torch\|torchvision\)==/d' /tmp/backend.txt; \
-            uv pip install --no-deps --index-url https://download.pytorch.org/whl/cpu -r /tmp/torch.txt \
-                && rm /tmp/torch.txt ;; \
-        gpu) : ;; \
-        *) echo "DEVICE must be cpu or gpu" >&2; exit 1 ;; \
-    esac \
-    && uv pip install --no-deps -r /tmp/backend.txt \
-    && uv pip check \
-    && rm /tmp/locked.txt /tmp/backend.txt
+    uv sync --frozen --no-dev --no-install-project --extra ${DEVICE} \
+    && uv pip check
 
 COPY backend/ backend/
 COPY modules/ modules/

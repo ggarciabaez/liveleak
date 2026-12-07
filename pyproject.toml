@@ -5,17 +5,14 @@ requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.5.2",
     "onnx>=1.23.2",
-    "onnxruntime-gpu>=1.31.1",
     "opencv-python>=5.0.0.93",
     "pytest>=9.2.0",
     "scipy>=1.18.1",
     "supervision>=0.30.2",
-    "torch>=2.14.0",
     "trackers>=2.6.0",
     "ultralytics>=8.4.138",
     "tqdm",
     "wandb>=0.31.0",
-    "tensorrt-cu13==11.4.0.106", # Compatability issues might pop up here. TODO
     "websockets>=17.4",
     "python-dotenv>=0.9.9",
     "mypy>=2.4.1",
@@ -25,20 +22,51 @@ dependencies = [
     "qrcode>=8.2",
     "google-auth-oauthlib>=1.5.0",
     "google-api-python-client>=2.202.0",
+    # "torch>=2.14.0",
+    # "torchvision",
 ]
 
 [tool.mypy]
 ignore_missing_imports = true
 
+[project.optional-dependencies]
+cpu = [
+    "torch>=2.14.0",
+    "torchvision",
+    "onnxruntime>=1.31.1",
+]
+gpu = [
+    "torch>=2.14.0",
+    "torchvision",
+    "onnxruntime-gpu>=1.31.1",
+    "tensorrt-cu13==11.4.0.106",
+]
+
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
+
 [tool.uv.sources]
 torch = [
-    { index = "pytorch-cu132", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "gpu" },
 ]
 torchvision = [
-    { index = "pytorch-cu128", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "gpu" },
 ]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [[tool.uv.index]]
 name = "pytorch-cu132"
 url = "https://download.pytorch.org/whl/cu132"
 explicit = true
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+]
+
