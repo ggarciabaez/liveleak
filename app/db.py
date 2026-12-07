@@ -67,7 +67,8 @@ class EventHistoryStore:
 
     def _init_schema(self) -> None:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._get_write_conn() as conn:
+        conn = self._get_write_conn()
+        try:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS USERS
@@ -150,6 +151,71 @@ class EventHistoryStore:
                 CREATE INDEX IF NOT EXISTS idx_estimate_score ON RISK_ESTIMATE (Score);
                 """
             )
+            self._migrate_legacy_session_fk(conn)
+        finally:
+            conn.close()
+
+    def _migrate_legacy_session_fk(self, conn: sqlite3.Connection) -> None:
+        """Rebuild SESSION when a legacy DB still has a FK referencing USER(UserID) instead of USERS(id)."""
+        fk_rows = conn.execute("PRAGMA foreign_key_list(SESSION)").fetchall()
+        has_valid_fk = len(fk_rows) == 1 and (
+                fk_rows[0]["table"].upper() == "USERS"
+                and fk_rows[0]["from"].lower() == "userid"
+                and fk_rows[0]["to"].lower() == "id"
+        )
+        if has_valid_fk:
+            return
+
+        prev_isolation = conn.isolation_level
+        conn.isolation_level = None
+        conn.execute("PRAGMA foreign_keys = OFF;")
+        conn.execute("BEGIN IMMEDIATE;")
+        try:
+            legacy_user_table = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'USER'"
+            ).fetchone()
+            if legacy_user_table is not None:
+                user_cols = {
+                    row["name"] for row in conn.execute("PRAGMA table_info(USER)").fetchall()
+                }
+                if "UserID" in user_cols:
+                    conn.execute("INSERT OR IGNORE INTO USERS (id) SELECT UserID FROM USER")
+                elif "id" in user_cols:
+                    conn.execute("INSERT OR IGNORE INTO USERS (id) SELECT id FROM USER")
+
+            conn.execute(
+                "INSERT OR IGNORE INTO USERS (id) SELECT DISTINCT UserID FROM SESSION"
+            )
+            conn.execute("DROP TABLE IF EXISTS SESSION_new")
+            conn.execute(
+                """
+                CREATE TABLE SESSION_new
+                (
+                    SessionID TEXT PRIMARY KEY,
+                    UserID    TEXT NOT NULL,
+                    Date      TEXT NOT NULL,
+                    FOREIGN KEY (UserID) REFERENCES USERS (id)
+                )
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO SESSION_new (SessionID, UserID, Date)
+                SELECT SessionID, UserID, Date
+                FROM SESSION
+                """
+            )
+            conn.execute("DROP TABLE SESSION")
+            conn.execute("ALTER TABLE SESSION_new RENAME TO SESSION")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_session_date ON SESSION (Date)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_session_user ON SESSION (UserID)")
+            conn.execute("COMMIT;")
+        except Exception:
+            conn.execute("ROLLBACK;")
+            raise
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON;")
+            conn.isolation_level = prev_isolation
 
     def _writer_loop(self) -> None:
         conn = self._get_write_conn()

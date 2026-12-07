@@ -222,4 +222,5 @@ sandbox/
 .idea/
 # Model weights (fetched from a GitHub Release, never committed)
 models/
-# oauth_secret.json
+oauth_secret.json
+/sandbox/

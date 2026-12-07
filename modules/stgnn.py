@@ -14,7 +14,7 @@ from torch import nn
 class MotionAnomalyCalibrator:
     """Maps forecast RMSE values to empirical percentiles [0, 1] from normal footage."""
 
-    def __init__(self, ema_active=False):
+    def __init__(self, ema_active=True):
         self.normal_errors = None
         self.p0 = 0.95
         self.ema_active=ema_active
