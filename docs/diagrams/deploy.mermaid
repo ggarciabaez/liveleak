@@ -1,71 +1,40 @@
 flowchart LR
-    subgraph DEV["Environment: local development"]
-        DEVM["Developer machine: CPU, recorded video"]
-    end
+    DEV["Developer: git push, pull request"]
 
     subgraph GH["GitHub"]
-        REPO["Repository: code, Mermaid sources, tag milestone-3"]
-        subgraph CI["GitHub Actions"]
-            PR["On pull request: lint, unit tests, image build"]
-            MAIN["On merge to main: build and push image"]
-            DEPLOY["Deploy job: SSH to VM, pull tag, compose up"]
+        REPO["Repository: code, docs, tag prod, release v1.0.0"]
+        subgraph PIPE["GitHub Actions"]
+            CI["CI: ruff, pytest with coverage, mypy"]
+            CD["CD: runs after CI succeeds on main"]
         end
-        SECRETS[/"Actions secrets: registry token, deploy SSH key"/]
+        SEC[/"GitHub Secrets: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN, AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID"/]
+        REL[("Release models-v2: ppe_50ep.pt, stgnn.pth, calib.npz")]
     end
 
-    REG[("Container registry: GHCR")]
+    HUB[("Docker Hub: workplace-risk, tags SHA-cpu and latest-cpu")]
 
-    subgraph CLOUD["Environment: cloud GPU VM, demo and production"]
-        subgraph DOCKER["Docker Compose"]
-            subgraph PROXY["Container: tls-proxy"]
-                TLS["TLS termination, port 443"]
-            end
-            subgraph SVC["Container: monitoring-service, NVIDIA runtime"]
-                MH["MonitoringHandler"]
-                AC["AccessControl"]
-                CW["CameraWorker + CameraSourceAsync"]
-                RD["RiskDetector: Detector, DetNG, STGNN, Kalman"]
-                MS["MonitorState"]
-                EH["EventHistoryStore: only writer"]
-                WRS["WeeklyReportService + ReportAggregator"]
-            end
+    subgraph AZ["Azure"]
+        OIDC["Azure login via OIDC (no stored password)"]
+        subgraph CAE["Container Apps: ca-workplace-risk-backend, resource group base"]
+            ING["Ingress: TLS termination, wss on 443"]
+            CTR["Backend container, CPU image, WebSocket :5020"]
         end
-        V1[/"Volume models: YOLO, STGNN, calibrator weights"/]
-        V2[("Volume data: risk.db SQLite WAL, accstore")]
-        ENV[/".env on the VM: session key, camera credentials. Not in the repo."/]
     end
 
-    subgraph SITE["Device: construction-site camera host"]
-        KC["OpenCV VideoCapture"]
-        KS["CameraServe"]
+    subgraph WKS["Operator workstation"]
+        APP["Native Qt desktop client"]
+        SQL[("Local SQLite risk.db")]
     end
 
-    subgraph WS["Device: workstation"]
-        APP["Desktop Application: Application, MonitoringClient, Renderer, Dashboard"]
-    end
-
-    DEVM -->|"git push, pull request"| REPO
-    REPO --> PR
-    PR -->|"merge"| MAIN
-    MAIN -->|"push image"| REG
-    MAIN --> DEPLOY
-    SECRETS -.-> MAIN
-    SECRETS -.-> DEPLOY
-    DEPLOY -->|"restart stack"| DOCKER
-    REG -->|"image pull"| DOCKER
-
-    KC --> KS
-    KS -->|"TCP video stream"| CW
-    APP <-->|"HTTPS: JSON and MJPEG"| TLS
-    TLS --> MH
-    MH --> AC
-    MH --> MS
-    MH --> WRS
-    CW --> RD
-    CW --> MS
-    CW -->|"enqueue estimates and events"| EH
-    WRS -->|"read-only queries"| EH
-    EH -->|"single write connection"| V2
-    AC -->|"read and write password hashes"| V2
-    RD -.->|"load weights at start"| V1
-    ENV -.-> SVC
+    DEV -->|" push or merge to main "| REPO
+    REPO --> CI
+    CI -->|" success "| CD
+    SEC -.-> CD
+    CD -->|" build and push image "| HUB
+    CD -->|" az containerapp update, image SHA-cpu "| OIDC
+    OIDC --> CAE
+    HUB -->|" image pull "| CTR
+    REL -->|" download weights at container start "| CTR
+    APP <-->|" wss: JPEG frames up, scores down "| ING
+    ING --> CTR
+    APP --> SQL

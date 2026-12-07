@@ -3,22 +3,24 @@ flowchart LR
 
     subgraph WS["Workstation: native desktop app (PySide6)"]
         direction TB
+        AUTH["Google sign-in + TOTP (app/auth.py)"]
         LM["LiveMonitorTab: overlays, gauges, strip chart"]
         SW["StreamWorker (QThread): OpenCV capture, JPEG encode"]
         RT["RetroactiveDataTab: sessions, histogram, CSV export"]
         EH["EventHistoryStore: single writer thread"]
         DB[("SQLite risk.db, WAL")]
+        AUTH --> LM
         SW -->|" frame, scores, rtt "| LM
         LM -->|" record_estimate "| EH
         EH --> DB
         RT -->|" read-only queries "| DB
     end
 
-    subgraph DK["Docker Compose: backend container (NVIDIA GPU host)"]
+    subgraph BE["Backend container (Azure Container Apps CPU, or Docker Compose CPU/GPU)"]
         direction TB
         WSS["WebSocket server :5020 (backend.py): decode, validate"]
         RD["RiskDetector"]
-        DET["Detector: YOLO26 + OCSORT, 13-col vectors"]
+        DET["Detector: YOLO26 + ByteTrack, 13-column vectors"]
         DNG[/"DetNG: 4 safety rules"\]
         ST[/"ST-GNN + MotionAnomalyCalibrator"\]
         KF{{"Kalman fusion"}}
@@ -30,12 +32,14 @@ flowchart LR
         ST -->|" learned score "| KF
     end
 
-    VOL[/"Bind mount ./models: ppe_50ep.pt, stgnn.pth, calib.npz"/]
-    GHR[("GitHub Release models-v1")]
-    ENVF[/".env: MODEL_REPO, MODEL_RELEASE_TAG, MODELS_DIR, MODEL_FILES"/]
+    GOOG["Google OAuth"]
+    VOL[/"Model files: ppe_50ep.pt, stgnn.pth, calib.npz"/]
+    GHR[("GitHub Release models-v2")]
+    ENVF[/"Environment: MODEL_REPO, MODEL_RELEASE_TAG, MODELS_DIR, MODEL_FILES"/]
     SRC --> SW
-    SW <-->|" ws://host:5020: JPEG up, pickled scores down "| WSS
+    AUTH <-->|" HTTPS "| GOOG
+    SW <-->|" wss://host (TLS) or ws://localhost:5020: JPEG up, pickled scores down "| WSS
     GHR -->|" HTTPS "| FM
     FM --> VOL
     VOL -.->|" load at connect "| RD
-    ENVF -.-> DK
+    ENVF -.-> BE
